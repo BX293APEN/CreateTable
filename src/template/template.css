@@ -1,0 +1,238 @@
+/*
+# __ID__-style.css
+
+Markdown の表から作った表(`#__ID__-app`)用のスタイル。
+Bootstrap 5.3 を読み込んだページで使う。すべて `#__ID__-app` 配下にのみ適用される。
+
+## よく変える値
+
+| 項目 | セレクタ | プロパティ | 現在値 | 変更例 |
+|---|---|---|---|---|
+| 表の高さ | `.scroller` | `max-height` | `200vh` | `90vh` |
+| 文字サイズ | `table` | `font-size` | `1rem` | `1.1rem` |
+| 列の幅 | `th, td` | `min-width` | `17rem` | `20rem` |
+| 1列目の幅 | `.name` | `min-width` / `max-width` | `15rem` | `16rem`(2つとも同じ値にする) |
+| 入れ子の表の最小幅 | `.__ID__-nested` | `min-width` | `36rem` | `44rem`(列が多い表のとき) |
+| 固定を外す画面幅 | `@media` | `max-width` | `1024px` | `768px`(スマホ・縦向きタブレットのみにする) |
+*/
+
+
+/* ## 表の外枠とスクロール
+
+`.scroller` が縦横のスクロール領域になる。
+固定(sticky)した見出し・左列は、この領域の中で固定される。
+*/
+#__ID__-app .scroller {
+  max-height: 200vh;                              /* 表の高さ(画面の高さに対する割合) */
+  overflow: auto;                                /* 縦横ともスクロール */
+  border: 1px solid var(--bs-border-color);
+}
+
+/* ## 表本体
+
+| プロパティ | 値 | 理由 |
+|---|---|---|
+| `border-collapse` | `separate` | `collapse` のままだと sticky セルの罫線が消えるため |
+| `width` | `max-content` | 列が縮まず、横スクロールになるようにする |
+| `min-width` | `100%` | 列が少ないときも幅いっぱいに広げる |
+| `font-size` | `1rem` | 表全体の文字サイズ |
+*/
+#__ID__-app table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+  font-size: 1rem;
+}
+
+/* ## セル共通
+
+`background` を指定しているのは、sticky セルの下を他のセルが透けて見えないようにするため。
+*/
+#__ID__-app th,
+#__ID__-app td {
+  padding: .5rem .65rem;
+  vertical-align: top;
+  border-bottom: 1px solid var(--bs-border-color);
+  border-right: 1px solid var(--bs-border-color);
+  min-width: 17rem;                              /* 列の幅 */
+  background: var(--bs-body-bg);
+}
+
+/* セル内の箇条書き */
+#__ID__-app ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+/* ## 入れ子の表(断片 HTML(`FS.html` など)を、セルにネストして入れ込んだもの)
+
+セル内の `<div class="__ID__-nested">` の中の表。上の「表本体」「セル共通」「固定」の指定が、
+そのままだと入れ子の表にも当たってしまうため、`#__ID__-app .__ID__-nested` 配下で打ち消す。
+
+| 対象 | プロパティ | 値 | 理由 |
+|---|---|---|---|
+| `.__ID__-nested` | `min-width` | `36rem` | 6列などの表が、セル幅(`17rem`)で潰れないようにする |
+| `table` | `width` / `min-width` | `100%` / `0` | 外の表の `max-content` を打ち消す |
+| `table` | `margin-bottom` | `1rem !important` | 断片側の `mb-5`(`!important`)に勝たせる |
+| `table` | `border-collapse` | `collapse` | 外の表の `separate` を打ち消し、罫線を1本にする |
+| `th`, `td` | `min-width` | `0` | 外の表の列幅(`17rem`)を打ち消す |
+| `thead th` | `position` | `static` | 外の表の見出し固定が、入れ子の見出しにも効くのを防ぐ |
+| `tbody tr:hover > *` | `background` | `var(--bs-body-bg)` | 外の行のホバー色と重ならないようにする |
+*/
+#__ID__-app .__ID__-nested {
+  min-width: 36rem;                              /* 入れ子の表の最小幅 */
+  padding: .25rem 0;
+}
+#__ID__-app .__ID__-nested table {
+  width: 100%;
+  min-width: 0;
+  margin: 0 0 1rem !important;                   /* 断片側の `mb-5` に勝たせる */
+  border-collapse: collapse;
+  font-size: .9rem;
+}
+#__ID__-app .__ID__-nested th,
+#__ID__-app .__ID__-nested td {
+  min-width: 0;
+  padding: .25rem .5rem;
+  border: 1px solid var(--bs-border-color);
+}
+#__ID__-app .__ID__-nested thead th {
+  position: static;                              /* 外の表の見出し固定を打ち消す */
+}
+#__ID__-app .__ID__-nested tbody tr:hover > * {
+  background: var(--bs-body-bg);
+}
+
+
+/* ## 固定(sticky)の指定
+
+| 対象 | 固定方向 | `z-index` | 補足 |
+|---|---|---|---|
+| `thead th`(1段目) | 上(`top: 0`) | 3 | |
+| `thead th`(2段目) | 上(1段目の高さの下) | 3 | `--r1h` は JavaScript が1段目の高さから設定する |
+| `.name`(1列目) | 左(`left: 0`) | 2 | 本文セルより前面に出す |
+| 左上の角(`thead th.name`) | 上・左 | 4 | 見出しにも左列にも隠れないよう最前面にする |
+*/
+#__ID__-app thead th {
+  position: sticky;
+  z-index: 3;
+  background: var(--bs-tertiary-bg);
+  font-weight: 600;
+}
+#__ID__-app thead tr.r1 th { top: 0; }
+#__ID__-app thead tr.r2 th { top: var(--r1h, 2.4rem); }   /* 2.4rem は JavaScript が動くまでの仮の値 */
+
+#__ID__-app .name {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: 15rem;                              /* 1列目の幅(max-width と同じ値にする) */
+  max-width: 15rem;
+  background: var(--bs-body-bg);
+  border-right: 2px solid var(--bs-border-color); /* 固定列の境目を少し太くする */
+}
+#__ID__-app thead th.name {
+  z-index: 4;
+  background: var(--bs-tertiary-bg);
+}
+
+/* ## 行のホバー表示
+
+行全体(固定列を含む)の背景を変える。`> *` で `th` と `td` の両方に当てる。
+*/
+#__ID__-app tbody tr:hover > * {
+  background: var(--bs-primary-bg-subtle);
+}
+
+
+/* ## 対策3分割の見た目
+
+| 列 | クラス | 見た目 | 中身 |
+|---|---|---|---|
+| ① 初動 | `td.std` | 背景を薄く・文字を灰色 | 分類ごとの標準手順 |
+| ② 調査・根絶 | `td.std` | 同上 | 分類ごとの標準手順 |
+| ③ 再発防止 | `td.own` | 通常表示 | 元の表の「対策サービス・方法」 |
+*/
+#__ID__-app td.std {
+  background: var(--bs-tertiary-bg);
+  color: var(--bs-secondary-color);
+}
+
+
+/* ## タグ(バッジ)
+
+| クラス・属性 | 場所 | 説明 |
+|---|---|---|
+| `.tags` | 1列目のセル内 | バッジを並べる入れ物 |
+| `.tag` | 1列目のセル内 | 表中のタグ(`<button>`)。長い名前はセル幅の中で折り返す |
+| `.tag-child` | 1列目のセル内 | 子の行(`└`)から引き継いだタグ。破線で、親自身のタグと区別する |
+| `[data-tag].active` | 上部ボタン・表中タグ | 選択中の状態 |
+*/
+#__ID__-app .tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .2rem;
+  margin-top: .35rem;
+}
+#__ID__-app .tag {
+  border: 0;                                     /* `<button>` の既定の枠線を消す */
+  font-weight: 400;
+  cursor: pointer;
+  white-space: normal;                           /* Bootstrap の `.badge` は折り返さないため、長いタグがセルからはみ出す */
+  max-width: 100%;                               /* セル(`.name` の幅)を超えない */
+  text-align: left;                              /* `<button>` は既定が中央寄せ */
+  line-height: 1.3;                              /* 折り返したとき行がくっつかないようにする */
+  border-radius: .6rem;                          /* 2行以上になっても丸すぎない形にする(`.badge` は丸薬形) */
+}
+#__ID__-app [data-tag].active {
+  background: var(--bs-primary);
+  color: #fff;
+}
+#__ID__-app .tag.active {
+  background: var(--bs-primary) !important;      /* Bootstrap の `.text-bg-secondary` に勝たせる */
+}
+#__ID__-app .tag-child {
+  background: transparent;                       /* 塗りなし(自分のタグは塗りあり) */
+  color: var(--bs-secondary-color);
+  border: 1px dashed var(--bs-border-color);     /* `.tag` の `border: 0` を上書きする(`.tag` より後に書く) */
+}
+
+
+/* ## スマホ・タブレットでは列を固定しない
+
+PC(マウス操作・広い画面)では、タイトル列(`.name`)を左に固定したままにする。
+スマホ・タブレットでは画面が狭く、固定列が画面の大半を占めて本文が読めなくなるため、
+タイトル列を固定せず、他の列と一緒に横スクロールさせる。
+
+| 条件 | 内容 | 補足 |
+|---|---|---|
+| `max-width: 1024px` | 画面幅が 1024px 以下 | スマホ・タブレット(縦向き・横向き)が対象 |
+| `hover: none` かつ `pointer: coarse` | タッチ操作が主の端末 | 画面が広いタブレットも対象にする |
+
+上の2条件のどちらかに当てはまると適用する。
+
+| 対象 | プロパティ | PC | スマホ・タブレット | 理由 |
+|---|---|---|---|---|
+| `.name` | `position` | `sticky` | `static` | 左固定をやめる |
+| `.name` | `border-right` | `2px` | `1px` | 固定列の境目を強調する必要がなくなるため |
+| `thead th.name` | `position` | `sticky` | `sticky`(上のみ) | 見出し行の上固定は残す(左の固定だけ外す) |
+| `thead th.name` | `left` | `0` | `auto` | 左方向には固定しない |
+| `thead th.name` | `z-index` | `4` | `3` | 左上の角を最前面にする必要がなくなるため |
+
+見出し行の上固定(縦スクロール時)はそのまま残す。
+*/
+@media (max-width: 1024px), (hover: none) and (pointer: coarse) {
+  #__ID__-app .name {
+    position: static;                            /* 左固定をやめる */
+    left: auto;
+    z-index: auto;
+    border-right: 1px solid var(--bs-border-color);
+  }
+  #__ID__-app thead th.name {
+    position: sticky;                            /* 見出し行の上固定は残す */
+    left: auto;                                  /* 左には固定しない */
+    z-index: 3;                                  /* 他の見出しセルと同じ高さにする */
+  }
+}

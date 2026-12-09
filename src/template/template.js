@@ -28,7 +28,7 @@
  * | `rowSelector` | `string` | `'tbody tr'` | 絞り込み対象の行のセレクタ |
  * | `tagAttr` | `string` | `'data-tag'` | タグボタン(上部・表中)に付いている属性名 |
  * | `rowTagsAttr` | `string` | `'data-tags'` | 行に付いている属性名。値は `\|` 区切りのタグ一覧 |
- * | `selectId` | `string` | `'situation'` | (省略可)リストボックス(`<select>`)の ID。`option` の `value` がタグ名。選べるのは1つだけで、省略すると使わない |
+ * | `selectId` | `string` | `'situation'` | (省略可)リストボックス(`<select>`)の ID。`option` の `value` がタグ名。選べるのは1つだけで、省略または `null` なら使わない |
  *
  * ## 動作
  *
@@ -152,6 +152,7 @@ window.addEventListener(
                         rowSelector: 'tbody tr[data-tags]',
                         tagAttr: 'data-tag',
                         rowTagsAttr: 'data-tags',
+                        selectId: document.getElementById('__ID__-listbox') ? '__ID__-listbox' : null,   // リストボックスがなければ使わない
                     }
                 );
             },

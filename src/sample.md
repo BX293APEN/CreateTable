@@ -9,10 +9,10 @@
 
 - HTMLに取り込むのは見出しとマークダウン表のみ
 
-| API | 引数 | 戻り値 | 説明 | タグ |
-| --- |-----| ----|----- |----------|
-| `penapi_add(a, b)` | <ul><li>a : <code> int </code> </li><li>b : <code> float </code></li></ul> | float | `a` と `b` を加算する | 足し算 |
-| `penapi_calc(a, b, c)` | <ul><li>a : <code> int </code> </li><li>b : <code> float </code></li><li>c : <code> str </code></li></ul> | float | `a` と `b` を `c` の計算方式で計算する | 四則演算 |
+| API | 引数 | 戻り値 | 説明 | タグ | リストボックス |
+| --- |-----| ----|----- |----------| --- |
+| `penapi_add(a, b)` | <ul><li>a : <code> int </code> </li><li>b : <code> float </code></li></ul> | float | `a` と `b` を加算する | 足し算 | 足し算したい時 |
+| `penapi_calc(a, b, c)` | <ul><li>a : <code> int </code> </li><li>b : <code> float </code></li><li>c : <code> str </code></li></ul> | float | `a` と `b` を `c` の計算方式で計算する | 四則演算 | 計算したい時 |
 
 ## 四則演算
 

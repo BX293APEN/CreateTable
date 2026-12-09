@@ -76,6 +76,7 @@ class TableMD2HTML:
     | `__init__` | パスの解決・テンプレートの読み込み・ID の決定 |
     | `find_src` | `src` を省略したとき、スクリプトのフォルダから Markdown を1つ探す |
     | `get_column` | Markdown の表に必要な列(列名のリスト)を設定する |
+    | `set_listbox` | リストボックスに入れたい列(列名のリスト)を設定する |
     | `find_title` | Markdown の最初の `#` の見出しを探す |
     | `make_id` | 見出しの文字列から、ID に使える文字列を作る |
     | `plain` | HTML タグを除いた検索用の文字列にする |
@@ -90,6 +91,8 @@ class TableMD2HTML:
     | `add_element` | 表のセルにネストして入れ込む HTML を、後から追加する |
     | `load_fragments` | 追加された断片(ファイル・文字列)を、差し込みの1件ずつに分ける |
     | `inject` | 断片を、指示された行・列のセルにネストして入れ込む |
+    | `listbox_of` | 行ごとに、リストボックスに入れる項目(`-` と空は除く)を取り出す |
+    | `listbox_html` | 上部のリストボックス(`<select>`)を作る |
     | `row_html` | 1行分の `<tr>` を作る |
     | `group` | 上部のタグボタン群(特徴)を作る |
     | `class_group` | 上部の分類ボタン群を、木の形(入れ子・インデント)にして作る |
@@ -114,6 +117,23 @@ class TableMD2HTML:
     | `` `コード` `` | セル内のバッククォート | `<code>コード</code>`(中身は HTML エスケープ) |
     | `**強調**` | セル内の強調 | `<strong>強調</strong>` |
 
+    ## リストボックスの決まり
+
+    `set_listbox` で渡した列は、表には出さず、上部の1つのリストボックス(`<select>`)の項目になる(`タグ` 列と同じ扱い)。
+    選ぶと、その項目を持つ行だけに絞り込む(選べるのは1つだけ。先頭の「指定なし」で解除)。
+
+    | 決まり | 内容 |
+    |---|---|
+    | 項目にするもの | 列のセルの文字列(`` `…` ``・`**…**` は外した表示用の文字列) |
+    | 項目にしないもの | セルが `-` または空の行(その行は、その列では何も追加しない) |
+    | 項目の並び | 最初に出てきた順。複数の列を渡したときも、1つのリストボックスにまとめる |
+    | 同じ文字列 | 1つの項目にまとめる(同じ文字列の行は、すべて絞り込みに残る) |
+    | 行・タグとの関係 | 項目の文字列は、行の `data-tags` にだけ加わる(行のバッジ・上部のタグボタンには出さない) |
+    | 名前の重複 | 見出し・用語タグ・特徴のタグ名と同じ文字列、または `\|` を含む文字列はエラー |
+    | 列の条件 | 1列目と `タグ` 列は指定できない。同じ列を2回は渡せない |
+    | 表ごとの違い | 渡した列は、表ごとにあってもなくてもよい(ない表の行は、その列が空として扱われ、項目に入らない)。並びも表ごとに自由 |
+    | `get_column` にない列 | 渡してもエラーにしない。表にあれば読む。どの表にもなければ、`build` が警告する(列名の誤字の検出) |
+
     ## ID の決まり
 
     | 項目 | 内容 |
@@ -127,6 +147,7 @@ class TableMD2HTML:
     | `__ID__` | ID(例: `projectA`) | HTML・CSS・JavaScript のテンプレート。`#__ID__-app` `__ID__-q` `.__ID__-nested` など |
     | `__NAME__` | 1列目の列名 | HTML テンプレートの見出し行 |
     | `__HEAD__` | 2列目以降(`タグ` 列を除く)の `<th>` の並び | HTML テンプレートの見出し行 |
+    | `__LISTBOX__` | 上部のリストボックス(`set_listbox` を呼ばなければ空) | HTML テンプレート |
     | `__FILTERS__` | 上部のタグボタン群 | HTML テンプレート |
     | `__ROWS__` | 表の行(`<tr>` の並び) | HTML テンプレート |
 
@@ -223,6 +244,7 @@ class TableMD2HTML:
         fragments=(),
         app_id=None,
         columns=None,
+        listbox=None,
         features=(),
         feature_check=None,
         clean_ng=None,
@@ -243,6 +265,7 @@ class TableMD2HTML:
         | `fragments` | `tuple[str, ...]` | `()` | 断片ファイルを最初から渡す場合に使う。後から入れるなら `add_element` を使う |
         | `app_id` | `str` または `None` | `None` | ID。`None` なら最初の `#` の見出しから決める(クラスの説明の「ID の決まり」を参照) |
         | `columns` | `list[str]` または `None` | `None` | 表の列名のリスト。渡すと `get_column` を呼ぶ |
+        | `listbox` | `list[str]` または `None` | `None` | リストボックスに入れる列名のリスト。渡すと `set_listbox` を呼ぶ(`columns` も必要) |
         | `features` | `tuple[str, ...]` | `()` | `タグ` 列に書ける特徴タグ名。上部のボタン・行のタグは、この順に並ぶ |
         | `feature_check` | `dict` または `None` | `None` | 特徴タグの確認規則(`check_tags` を参照) |
         | `clean_ng` | `str` または `None` | `None` | 残っていてはいけない文字列の正規表現(`check_clean` を参照)。`None` なら確認しない |
@@ -267,6 +290,10 @@ class TableMD2HTML:
         self.feature_check = dict(feature_check or {})
         self.clean_ng = re.compile(clean_ng) if clean_ng else None
         self.columns, self.tag_idx, self.body_cols = [], -1, []
+        self.base_cols = []       # `get_column` で渡した列名(`set_listbox` が足した列を含まない)
+        self.listbox_seen = set() # 表の見出し行に実際にあったリストボックスの列名(`parse` が設定)
+        self.listbox_cols = []    # リストボックスに入れる列名(`set_listbox` が設定)
+        self.listbox_idx = []     # `listbox_cols` の添字(`set_listbox` が設定)
         self.rows = 0
         self.heads = []           # 見出しと用語タグの経路(表のない見出しも含む)の出現順のリスト(`parse` が設定)
         self.head_names = set()   # 見出しの名前(用語タグを除く)(`parse` が設定)
@@ -278,6 +305,8 @@ class TableMD2HTML:
         self.prev = PREVIEW        # 確認用ページのひな形(ファイル先頭の `PREVIEW`)
         if columns is not None:
             self.get_column(columns)
+        if listbox:
+            self.set_listbox(listbox)   # `columns` がないときは、ここでエラーになる
 
     def _path(self, p):
         """
@@ -416,7 +445,8 @@ class TableMD2HTML:
         |---|---|---|
         | `self.columns` | `list[str]` | 列名のリスト |
         | `self.tag_idx` | `int` | `TAG_COL` の添字 |
-        | `self.body_cols` | `list[str]` | 1列目と `TAG_COL` を除いた列名(断片を入れ込める列) |
+        | `self.body_cols` | `list[str]` | 1列目と `TAG_COL` とリストボックスの列を除いた列名(断片を入れ込める列) |
+        | `self.listbox_cols` / `self.listbox_idx` | `list` | 空にする(列が変わるため、`set_listbox` をやり直す) |
 
         | 例外 | 条件 |
         |---|---|
@@ -435,9 +465,59 @@ class TableMD2HTML:
             raise ValueError(f"get_column: タグの列({self.TAG_COL!r})がありません: {cols}")
         if cols[0] == self.TAG_COL:
             raise ValueError(f"get_column: 1列目を {self.TAG_COL!r} にはできません(1列目は名前の列です)")
-        self.columns = cols
+        self.columns, self.base_cols = cols, list(cols)
         self.tag_idx = cols.index(self.TAG_COL)
         self.body_cols = [c for i, c in enumerate(cols) if i not in (0, self.tag_idx)]
+        self.listbox_cols, self.listbox_idx = [], []
+        return list(cols)
+
+    def set_listbox(self, columns):
+        """
+        ## リストボックスに入れたい列を設定する
+
+        列名のリストを渡す。`get_column` のあと、`build` の前に呼ぶ(何回呼んでも、最後に渡したものになる)。
+        渡した列は表には出さず、上部のリストボックスの項目になる(`リストボックスの決まり` を参照)。
+        空のリストを渡すと、リストボックスをやめる。
+
+        渡した列は、表ごとに、あってもなくてもよい(`parse` が確認する)。
+        `get_column` にない列名を渡してもエラーにしない(表にあれば読み、どの表にもなければ `build` が警告する)。
+
+        | 引数 | 型 | 説明 |
+        |---|---|---|
+        | `columns` | `list[str]` | リストボックスに入れる列名のリスト。例: `[\"リストボックス\"]` |
+
+        | 戻り値 | 型 | 説明 |
+        |---|---|---|
+        | 列名のリスト | `list[str]` | 設定した列名(コピー) |
+
+        | 設定する属性 | 型 | 説明 |
+        |---|---|---|
+        | `self.listbox_cols` | `list[str]` | リストボックスに入れる列名 |
+        | `self.listbox_idx` | `list[int]` | `self.listbox_cols` の添字 |
+        | `self.columns` | `list[str]` | `get_column` の列 + `get_column` にないリストボックスの列(末尾に足す) |
+        | `self.body_cols` | `list[str]` | リストボックスの列を除いた列名にする |
+
+        | 例外 | 条件 |
+        |---|---|
+        | `ValueError` | `get_column` がまだ呼ばれていない |
+        | `ValueError` | リストでない、1列目・`TAG_COL` の指定、同じ列の重複 |
+        """
+        self._need_columns()
+        if not isinstance(columns, (list, tuple)):
+            raise ValueError("set_listbox: 列名のリストを渡してください")
+        cols = [str(c).strip() for c in columns]
+        bad = [c for c in cols if c in (self.base_cols[0], self.TAG_COL)]
+        if bad:
+            raise ValueError(f"set_listbox: 1列目と {self.TAG_COL!r} の列は指定できません: {bad}")
+        dup = sorted({c for c in cols if cols.count(c) > 1})
+        if dup:
+            raise ValueError(f"set_listbox: 列名が重複しています: {dup}")
+        # `get_column` にない列名は、表にあれば読む列として末尾に足す(表ごとに、あってもなくてもよい列になる)
+        self.columns = self.base_cols + [c for c in cols if c not in self.base_cols]
+        self.listbox_cols = cols
+        self.listbox_idx = [self.columns.index(c) for c in cols]
+        self.body_cols = [c for i, c in enumerate(self.columns)
+                          if i not in (0, self.tag_idx, *self.listbox_idx)]
         return list(cols)
 
     def _need_columns(self):
@@ -535,6 +615,8 @@ class TableMD2HTML:
 
         表は、空行や他の行で区切られたひとまとまりごとに、1行目を見出し行として `self.columns` と照合し、
         区切り行(`| ---`)は読み飛ばす。区切り行の列数は確認しない。
+        リストボックスの列(`set_listbox`)は、表ごとにあってもなくてもよい。ない表の行は、その列を空として扱う
+        (リストボックスの列を除いた列は、`get_column` と同じ並びで、すべてなければならない)。
 
         表のない見出しも、分類タグとして使えるよう、見出しの経路を `self.heads` に出現順で記録する。
         1列目の先頭に `#` を付けた行は、その用語の経路(見出しの経路 + 用語名)も、同じ `self.heads` に記録する(`mark_term` を参照)。
@@ -549,20 +631,22 @@ class TableMD2HTML:
         | `self.head_names` | `set[str]` | 見出しの名前(用語タグを除く) |
         | `self.terms` | `dict[str, int]` | 用語タグの名前 → 宣言した Markdown の行番号 |
         | `self.own` | `dict[int, str]` | 用語タグを宣言した行の、Markdown の行番号 → その用語タグの名前 |
+        | `self.listbox_seen` | `set[str]` | どれかの表の見出し行にあった、リストボックスの列名(`build` が、どの表にもない列を警告するのに使う) |
 
         | 例外 | 条件 |
         |---|---|
         | `ValueError` | `get_column` が呼ばれていない |
         | `ValueError` | `##` より前、または `#` の下に表がある |
         | `ValueError` | 1つ上の階層の見出しがない(`##` の次が `####` など) |
-        | `ValueError` | 表の1行目が列名と違う、または行のセルの数が列の数と違う |
+        | `ValueError` | 表の1行目が列名と違う(リストボックスの列の有無は除く)、または行のセルの数がその表の列の数と違う |
         """
         self._need_columns()
         rows, stack = [], []   # stack = いまの見出しの経路
         self.heads, self.head_names, self.terms, self.own = [], set(), {}, {}
         with open(self.src, encoding="utf-8") as f:
             lines = f.read().splitlines()
-        fence, in_table = False, False
+        fence, in_table, hdr = False, False, []
+        self.listbox_seen = set()
         for no, ln in enumerate(lines, 1):
             if self.FENCE.match(ln):
                 fence, in_table = not fence, False
@@ -593,14 +677,19 @@ class TableMD2HTML:
             cells = self.split_cells(ln)
             if not in_table:                        # 表の1行目は見出し行
                 in_table = True
-                if [self.plain(c) for c in cells] != self.columns:
+                hdr = [self.plain(c) for c in cells]
+                core = [c for c in self.columns if c not in self.listbox_cols]
+                if [c for c in hdr if c not in self.listbox_cols] != core or len(set(hdr)) != len(hdr):
                     raise ValueError(
-                        f"{no}行目: 表の見出し行 {cells} が、get_column の列 {self.columns} と一致しません")
+                        f"{no}行目: 表の見出し行 {hdr} が、列 {core}(リストボックスの列 {self.listbox_cols} は、"
+                        f"あってもなくてもよい)と一致しません")
+                self.listbox_seen |= set(hdr) & set(self.listbox_cols)
                 continue
-            if len(cells) != len(self.columns):
+            if len(cells) != len(hdr):
                 raise ValueError(
-                    f"{no}行目: セルが {len(cells)} 個です(列は {len(self.columns)} 個): {ln[:60]}")
-            rows.append((no, self.mark_term(no, cells, stack), list(stack)))
+                    f"{no}行目: セルが {len(cells)} 個です(この表の列は {len(hdr)} 個): {ln[:60]}")
+            full = [cells[hdr.index(c)] if c in hdr else "" for c in self.columns]   # 表にない列は空にする
+            rows.append((no, self.mark_term(no, full, stack), list(stack)))
         return rows
 
     def mark_term(self, no, cells, path):
@@ -762,9 +851,9 @@ class TableMD2HTML:
 
         | 戻り値 | 型 | 説明 |
         |---|---|---|
-        | セルのリスト | `list[str]` | `タグ` 列を除いたセル(列の順のまま。先頭は1列目) |
+        | セルのリスト | `list[str]` | `タグ` 列とリストボックスの列を除いたセル(列の順のまま。先頭は1列目) |
         """
-        return [c for i, c in enumerate(cells) if i != self.tag_idx]
+        return [c for i, c in enumerate(cells) if i != self.tag_idx and i not in self.listbox_idx]
 
     def check_clean(self, no, cells):
         """
@@ -950,14 +1039,83 @@ class TableMD2HTML:
         self.nested = len(frags)
         return out
 
-    def row_html(self, cells, tags):
+    def listbox_of(self, no, cells):
         """
-        ## 1行分の `<tr>` を作る
+        ## 行のセルから、リストボックスに入れる項目を取り出す
+
+        `set_listbox` で渡した列のセルを、列の順に見る。セルが `-` または空なら、その列では何も追加しない。
 
         | 引数 | 型 | 説明 |
         |---|---|---|
-        | `cells` | `list[str]` | 列数ぶんのセル(`タグ` 列は `tags` に反映済みなので使わない) |
-        | `tags` | `list[str]` | この行のタグ(分類+特徴) |
+        | `no` | `int` | Markdown の行番号(エラーメッセージ用) |
+        | `cells` | `list[str]` | 列数ぶんのセル |
+
+        | 戻り値 | 型 | 説明 |
+        |---|---|---|
+        | 項目のリスト | `list[str]` | 表示用の文字列(`` `…` ``・`**…**` を外したもの)。同じ文字列は1つにまとめる。なければ空リスト |
+
+        | 例外 | 条件 |
+        |---|---|
+        | `ValueError` | 項目が、見出し・用語タグ・特徴のタグ名と同じ、または `|` を含む |
+        """
+        items = []
+        for i in self.listbox_idx:
+            text = self.plain(self.md_inline(cells[i]))
+            if text in ("", "-"):
+                continue
+            if "|" in text or text in self.path_of or text in self.terms or text in self.feature:
+                raise ValueError(
+                    f"{self.plain(self.md_inline(cells[0]))}({os.path.basename(self.src)} {no}行目): "
+                    f"列 {self.columns[i]!r} の {text!r} は、リストボックスの項目にできません"
+                    f"(見出し・用語タグ・特徴のタグ名と同じ、または | を含む)")
+            if text not in items:
+                items.append(text)
+        return items
+
+    def listbox_html(self, items):
+        """
+        ## 上部のリストボックス(`<select>`)を作る
+
+        | 引数 | 型 | 説明 |
+        |---|---|---|
+        | `items` | `list[list[str]]` | 行ごとの項目(`listbox_of` の結果を行の順に並べたもの) |
+
+        | `<option>` | 内容 |
+        |---|---|
+        | 先頭 | 「指定なし」(`value` は空。選ぶと絞り込みを解除する) |
+        | それ以降 | 項目の文字列(`value` も同じ。JavaScript が、これをタグ名として使う)。最初に出てきた順で、重複なし |
+
+        | 戻り値 | 型 | 説明 |
+        |---|---|---|
+        | HTML | `str` | `<select>` を含むブロック。項目が1つもなければ空文字列 |
+        """
+        names = list(dict.fromkeys(x for row in items for x in row))
+        if not names:
+            return ""
+        esc = html.escape
+        opts = "\n".join(f'                <option value="{esc(n)}">{esc(n)}</option>' for n in names)
+        sid = f"{self.app_id}-listbox"
+        return (
+            f"""\
+<div class="pt-3 d-flex flex-wrap gap-2 align-items-center mb-1">
+            <label for="{sid}" class="me-1">{esc("・".join(self.listbox_cols))}</label>
+            <select id="{sid}" class="form-select form-select-sm w-auto">
+                <option value="">指定なし</option>
+{opts}
+            </select>
+        </div>
+        """
+        )
+
+    def row_html(self, cells, tags, extra=()):
+        """
+        ## 1行分の `<tr>` を作る
+
+        | 引数 | 型 | 既定値 | 説明 |
+        |---|---|---|---|
+        | `cells` | `list[str]` | (なし) | 列数ぶんのセル(`タグ` 列は `tags` に反映済みなので使わない) |
+        | `tags` | `list[str]` | (なし) | この行のタグ(分類+特徴)。バッジになり、`data-tags` にも入る |
+        | `extra` | `list[str]` | `()` | バッジにしないタグ(リストボックスの項目)。`data-tags` にだけ入る |
 
         | バッジの色 | 対象 |
         |---|---|
@@ -978,7 +1136,7 @@ class TableMD2HTML:
         tds = "\n                    ".join(cell(c) for c in shown[1:])
         return (
             f"""\
-                <tr data-tags="{esc("|".join(tags))}">
+                <tr data-tags="{esc("|".join([*tags, *extra]))}">
                     <th scope="row" class="name">{self.md_inline(shown[0])}<div class="tags">{badges}</div></th>
                     {tds}
                 </tr>"""
@@ -1122,18 +1280,21 @@ class TableMD2HTML:
         """
         rows = self.parse()
         tree = self.class_tree(self.heads)  # 表のない見出し・用語タグもタグにする
-        tags, self.warnings = [], []
+        tags, boxes, self.warnings = [], [], []
+        self.warnings += [f"リストボックスの列 {c!r} は、どの表にもありません(列名の誤字では?)"
+                          for c in self.listbox_cols if c not in self.listbox_seen]
         for no, c, path in rows:
             self.check_clean(no, c)
             cat, feat = self.tags_of(no, c, path)
             self.warnings += self.check_tags(no, c, feat)
             tags.append(cat + feat)
+            boxes.append(self.listbox_of(no, c))    # `-` と空は入らない
         count = {}
         for ts in tags:
             for t in ts:
                 count[t] = count.get(t, 0) + 1
         rows = self.inject(rows)  # 検査のあとで入れ込む(断片は検査の対象外)
-        body = [self.row_html(c, ts) for (_, c, _), ts in zip(rows, tags)]
+        body = [self.row_html(c, ts, bx) for (_, c, _), ts, bx in zip(rows, tags, boxes)]
         self.rows, self.count, self.tree = len(body), count, tree
         filters = (
             self.class_group(self.groups[0], tree, count)
@@ -1143,6 +1304,7 @@ class TableMD2HTML:
         out = self.fill(self.template, {
             "NAME": html.escape(shown[0]),
             "HEAD": "".join(f"<th>{html.escape(c)}</th>" for c in shown[1:]),
+            "LISTBOX": self.listbox_html(boxes),
             "FILTERS": filters,
             "ROWS": "\n".join(body),
         })
@@ -1226,7 +1388,8 @@ class TableMD2HTML:
 
 if __name__ == "__main__":
     conv = TableMD2HTML()      # このフォルダの .md を自動で読み込む(1つだけある前提)
-    conv.get_column(["API", "引数", "戻り値", "説明", "タグ"])
+    conv.get_column(["API", "引数", "戻り値", "説明", "タグ", "リストボックス"])
+    conv.set_listbox(["リストボックス"])                            # この列は表に出さず、上部のリストボックスにする(`-`・空は追加しない)
     # conv.add_element("FS.html")                                   # 断片ファイルの後付け(指示コメント付き)
     # conv.add_element(into="penapi_add(a, b)", html="<table>…</table>", col="説明")   # HTML の直接指定
     conv.save()

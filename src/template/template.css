@@ -68,8 +68,10 @@ Bootstrap 5.3 を読み込んだページで使う。すべて `#__ID__-app` 配
 
 /* ## 入れ子の表(断片 HTML(`FS.html` など)を、セルにネストして入れ込んだもの)
 
-セル内の `<div class="__ID__-nested">` の中の表。上の「表本体」「セル共通」「固定」の指定が、
+セル内の `<div class="__ID__-nested">` の中の表。上の「表本体」「セル共通」の指定が、
 そのままだと入れ子の表にも当たってしまうため、`#__ID__-app .__ID__-nested` 配下で打ち消す。
+見出しの固定(sticky)の打ち消しは、Markdown のセルに直接書いた表にも必要なため、
+下の「入れ子の表は固定しない」で `td` の中の表すべてに対して行う。
 
 | 対象 | プロパティ | 値 | 理由 |
 |---|---|---|---|
@@ -78,7 +80,6 @@ Bootstrap 5.3 を読み込んだページで使う。すべて `#__ID__-app` 配
 | `table` | `margin-bottom` | `1rem !important` | 断片側の `mb-5`(`!important`)に勝たせる |
 | `table` | `border-collapse` | `collapse` | 外の表の `separate` を打ち消し、罫線を1本にする |
 | `th`, `td` | `min-width` | `0` | 外の表の列幅(`17rem`)を打ち消す |
-| `thead th` | `position` | `static` | 外の表の見出し固定が、入れ子の見出しにも効くのを防ぐ |
 | `tbody tr:hover > *` | `background` | `var(--bs-body-bg)` | 外の行のホバー色と重ならないようにする |
 */
 #__ID__-app .__ID__-nested {
@@ -97,9 +98,6 @@ Bootstrap 5.3 を読み込んだページで使う。すべて `#__ID__-app` 配
   min-width: 0;
   padding: .25rem .5rem;
   border: 1px solid var(--bs-border-color);
-}
-#__ID__-app .__ID__-nested thead th {
-  position: static;                              /* 外の表の見出し固定を打ち消す */
 }
 #__ID__-app .__ID__-nested tbody tr:hover > * {
   background: var(--bs-body-bg);
@@ -136,6 +134,28 @@ Bootstrap 5.3 を読み込んだページで使う。すべて `#__ID__-app` 配
 #__ID__-app thead th.name {
   z-index: 4;
   background: var(--bs-tertiary-bg);
+}
+
+/* ## 入れ子の表(セル `td` の中の表)は固定しない
+
+Markdown のセルに直接書いた `<table>` も、断片 HTML(`.__ID__-nested`)も、`td` の中の表はすべて対象にする。
+
+上の「固定(sticky)の指定」の `#__ID__-app thead th` は、入れ子の表の見出しにも当たる。
+そのままだと入れ子の見出しも `position: sticky` + `z-index: 3` になり、外の表の見出し(同じ `z-index: 3`)より
+HTML の後ろにあるぶん前面に描かれて、スクロールしたとき外の見出しの上にかぶさる。
+そこで、`td` の中の見出しは固定せず、`z-index` も指定しない。
+
+| 対象 | プロパティ | 値 | 理由 |
+|---|---|---|---|
+| `td thead th` | `position` | `static` | 入れ子の見出しを固定しない |
+| `td thead th` | `z-index` | `auto` | 外の見出し(`3`)より前面に出さない |
+
+入れ子の表の幅・列幅は変えない(外の表の指定のまま)。
+入れ子の見出しの背景(`--bs-tertiary-bg`)は、上の「固定(sticky)の指定」のものをそのまま使う。
+*/
+#__ID__-app td thead th {
+  position: static;                              /* 入れ子の見出しは固定しない */
+  z-index: auto;                                 /* 外の見出しより前面に出さない */
 }
 
 /* ## 行のホバー表示

@@ -5,7 +5,7 @@ import re, html, os, sys
 #
 # | プレースホルダ | 置換先 |
 # |---|---|
-# | `__TITLE__` | ページのタイトル(最初の `#` の見出し。なければ ID) + `(確認用)` |
+# | `__TITLE__` | `<title>` に入るページのタイトル(最初の `#` の見出し。なければ ID) + `(確認用)` |
 # | `__CSS__` | CSS のファイル名 |
 # | `__JS__` | JavaScript のファイル名 |
 # | `__FRAGMENT__` | `build` の結果(HTML の断片) |
@@ -145,6 +145,7 @@ class TableMD2HTML:
     | プレースホルダ | 置換先 | 使う場所 |
     |---|---|---|
     | `__ID__` | ID(例: `projectA`) | HTML・CSS・JavaScript のテンプレート。`#__ID__-app` `__ID__-q` `.__ID__-nested` など |
+    | `__TITLE__` | 最初の `#` の見出し(なければ ID)。HTML エスケープ済み | HTML テンプレートの先頭の見出し(`<h2>`) |
     | `__NAME__` | 1列目の列名 | HTML テンプレートの見出し行 |
     | `__HEAD__` | 2列目以降(`タグ` 列を除く)の `<th>` の並び | HTML テンプレートの見出し行 |
     | `__LISTBOX__` | 上部のリストボックス(`set_listbox` を呼ばなければ空) | HTML テンプレート |
@@ -1275,6 +1276,7 @@ class TableMD2HTML:
         |---|---|---|
         | HTML | `str` | テンプレートのプレースホルダを置換したもの(改行は CRLF にそろえる) |
 
+        テンプレートの `__TITLE__` は、最初の `#` の見出し(なければ ID)に置き換える。
         行数は `self.rows` に、タグごとの件数は `self.count` に、分類の木(入れ子)は `self.tree` に、
         警告は `self.warnings` に入る。
         """
@@ -1302,6 +1304,7 @@ class TableMD2HTML:
         )
         shown = self.shown(self.columns)
         out = self.fill(self.template, {
+            "TITLE": html.escape(self.title or self.app_id),
             "NAME": html.escape(shown[0]),
             "HEAD": "".join(f"<th>{html.escape(c)}</th>" for c in shown[1:]),
             "LISTBOX": self.listbox_html(boxes),

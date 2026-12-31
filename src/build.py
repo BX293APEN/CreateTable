@@ -80,6 +80,7 @@ class TableMD2HTML:
     | `find_title` | Markdown の最初の `#` の見出しを探す |
     | `make_id` | 見出しの文字列から、ID に使える文字列を作る |
     | `plain` | HTML タグを除いた検索用の文字列にする |
+    | `title_attr` | 分類タグの `title` 属性の文字列を作る |
     | `split_cells` | 表の1行を、セルのリストに分ける(`\|` は区切りにしない) |
     | `parse` | Markdown を、見出しの経路つきの行データに変換する |
     | `mark_term` | 1列目の先頭の印(`#`)を外し、その用語をタグ(用語タグ)として登録する |
@@ -105,13 +106,14 @@ class TableMD2HTML:
 
     ## Markdown に書くもの
 
-    HTML に取り込むのは、**見出しと Markdown の表だけ**。それ以外(箇条書き・説明文・コードブロックなど)は無視する。
+    HTML に取り込むのは、**見出し・見出しの説明(`- title:`)・Markdown の表だけ**。それ以外(箇条書き・説明文・コードブロックなど)は無視する。
 
     | 要素 | 書き方 | 変換後 |
     |---|---|---|
     | `# 名前` | 最初の1つが、プロジェクト名。ID・クラス名のもとになる | 下の「ID の決まり」を参照。それ以外の `#` は、見出しの経路を空にするだけ |
     | `## 大分類` | 大分類の見出し | 分類タグ(大分類)になる |
     | `### 分類` 以降 | `#` の数だけ深くなる(`#####` や `############` も可) | 分類タグになる(木の中で、1つ上の分類の下に入る) |
+    | `- title:説明` | 見出し(`##` 以降)のすぐ下の行に書く(間の空行は可。全角の `：` も可) | その分類タグのボタンとバッジに `title` 属性が付く |
     | `#用語` | 1列目の先頭に `#` を付けた行(例: `#現金出納帳`) | その用語が、見出しと同じようにタグ(用語タグ)になる |
     | 表 | `get_column` で設定した列。1行目(見出し行)は列名と一致していなければエラー。区切り行(`\| --- \|`)は読み飛ばす | 1つの表にまとめる |
     | `` `コード` `` | セル内のバッククォート | `<code>コード</code>`(中身は HTML エスケープ) |
@@ -234,6 +236,12 @@ class TableMD2HTML:
     TERM_MARK = "#"
     TERM_END = re.compile(r"<br\s*/?>|[(（]")
     TERM_UP_TOP = False
+    # ## 見出しの説明の行
+    #
+    # | 定数 | 内容 |
+    # |---|---|
+    # | `TITLE` | 見出しの `title` 属性を指定する行(`- title:説明`)にマッチする正規表現。1番目のグループが説明 |
+    TITLE = re.compile(r"-\s*title\s*[:：]\s*(.*?)\s*$")
 
     def __init__(
         self,
@@ -298,6 +306,7 @@ class TableMD2HTML:
         self.rows = 0
         self.heads = []           # 見出しと用語タグの経路(表のない見出しも含む)の出現順のリスト(`parse` が設定)
         self.head_names = set()   # 見出しの名前(用語タグを除く)(`parse` が設定)
+        self.titles = {}          # 見出しの名前 → `title` 属性の説明(`parse` が設定)
         self.terms = {}           # 用語タグ名 → 宣言した行番号(`parse` が設定)
         self.own = {}             # 用語タグを宣言した行の行番号 → 用語タグ名(`parse` が設定)
         self.path_of = {}         # タグ名(見出し・用語タグ) → 大分類からの経路(`class_tree` が設定)
@@ -630,6 +639,7 @@ class TableMD2HTML:
         |---|---|---|
         | `self.heads` | `list[list[str]]` | 見出しと用語タグの経路。表の有無にかかわらず、出現順に並べる。用語タグの経路は、末尾が用語名 |
         | `self.head_names` | `set[str]` | 見出しの名前(用語タグを除く) |
+        | `self.titles` | `dict[str, str]` | 見出しの名前 → `- title:` で指定した説明 |
         | `self.terms` | `dict[str, int]` | 用語タグの名前 → 宣言した Markdown の行番号 |
         | `self.own` | `dict[int, str]` | 用語タグを宣言した行の、Markdown の行番号 → その用語タグの名前 |
         | `self.listbox_seen` | `set[str]` | どれかの表の見出し行にあった、リストボックスの列名(`build` が、どの表にもない列を警告するのに使う) |
@@ -637,6 +647,7 @@ class TableMD2HTML:
         | 例外 | 条件 |
         |---|---|
         | `ValueError` | `get_column` が呼ばれていない |
+        | `ValueError` | `- title:` が見出しのすぐ下にない、説明が空、同じ見出しに違う説明がある |
         | `ValueError` | `##` より前、または `#` の下に表がある |
         | `ValueError` | 1つ上の階層の見出しがない(`##` の次が `####` など) |
         | `ValueError` | 表の1行目が列名と違う(リストボックスの列の有無は除く)、または行のセルの数がその表の列の数と違う |
@@ -648,9 +659,11 @@ class TableMD2HTML:
             lines = f.read().splitlines()
         fence, in_table, hdr = False, False, []
         self.listbox_seen = set()
+        self.titles = {}
+        head = None             # 直前の見出し(`- title:` を受け付ける間だけ設定)
         for no, ln in enumerate(lines, 1):
             if self.FENCE.match(ln):
-                fence, in_table = not fence, False
+                fence, in_table, head = not fence, False, None
                 continue
             if fence:
                 continue
@@ -659,7 +672,7 @@ class TableMD2HTML:
                 in_table = False
                 depth, title = len(m.group(1)), m.group(2)
                 if depth == 1:
-                    stack = []
+                    stack, head = [], None
                     continue
                 if len(stack) < depth - 2:
                     raise ValueError(
@@ -667,7 +680,21 @@ class TableMD2HTML:
                 stack = stack[:depth - 2] + [title]
                 self.heads.append(list(stack))      # 表がなくても、見出しをタグにする
                 self.head_names.add(title)
+                head = title
                 continue
+            if not ln.strip():
+                in_table = False
+                continue
+            t = self.TITLE.match(ln)
+            if t and stack:             # `#`(プロジェクト名)の下に書いた例は、対象外
+                text = t.group(1)
+                if head is None or not text:
+                    raise ValueError(f"{no}行目: `- title:説明` は、見出しのすぐ下に、説明を付けて1回だけ書いてください")
+                if self.titles.setdefault(head, text) != text:
+                    raise ValueError(f"{no}行目: 見出し「{head}」に、違う title が指定されています")
+                head, in_table = None, False
+                continue
+            head = None
             if not ln.startswith("|"):
                 in_table = False
                 continue
@@ -1108,6 +1135,21 @@ class TableMD2HTML:
         """
         )
 
+    def title_attr(self, name):
+        """
+        ## 分類タグの `title` 属性を作る
+
+        | 引数 | 型 | 説明 |
+        |---|---|---|
+        | `name` | `str` | タグ名 |
+
+        | 戻り値 | 型 | 説明 |
+        |---|---|---|
+        | 属性 | `str` | ` title="説明"`(先頭に空白)。説明のないタグは空文字列 |
+        """
+        text = self.titles.get(name)
+        return f' title="{html.escape(text)}"' if text else ""
+
     def row_html(self, cells, tags, extra=()):
         """
         ## 1行分の `<tr>` を作る
@@ -1132,7 +1174,7 @@ class TableMD2HTML:
         cell = lambda s: f"<td>{fix(self.md_inline(s))}</td>"
         shown = self.shown(cells)
         badges = "".join(
-            f'<button type="button" class="tag badge text-bg-{"success" if t in self.terms else "secondary"}" data-tag="{esc(t)}">{esc(t)}</button>'
+            f'<button type="button" class="tag badge text-bg-{"success" if t in self.terms else "secondary"}" data-tag="{esc(t)}"{self.title_attr(t)}>{esc(t)}</button>'
             for t in tags)
         tds = "\n                    ".join(cell(c) for c in shown[1:])
         return (
@@ -1208,7 +1250,7 @@ class TableMD2HTML:
         def btn(t, top=False):
             kind = "success" if t in self.terms else "primary"
             return (
-                f'<button type="button" class="btn btn-sm btn-outline-{kind}{" fw-bold" if top else ""}" data-tag="{esc(t)}">'
+                f'<button type="button" class="btn btn-sm btn-outline-{kind}{" fw-bold" if top else ""}" data-tag="{esc(t)}"{self.title_attr(t)}>'
                 f'{esc(t)} <span class="badge text-bg-light">{count.get(t, 0)}</span></button>'
             )
 

@@ -15,6 +15,7 @@
 | `penapi_calc(a, b, c)` | <ul><li>a : <code> int </code> </li><li>b : <code> float </code></li><li>c : <code> str </code></li></ul> | float | `a` と `b` を `c` の計算方式で計算する | 四則演算 | 計算したい時 |
 
 ## 四則演算
+- title:四則演算を行う API
 
 - 空タグでもタグ化
 - 行頭が「##」以降階層化(#####や############なども対応させる 但し飛ばすとエラー)
